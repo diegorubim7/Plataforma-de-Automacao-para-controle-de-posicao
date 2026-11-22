@@ -28,6 +28,10 @@ PERIODO_CRUZEIRO_S = 0.004
 PERIODO_RAMPA_S = 0.010
 SEGURA_ALTO_S = 2.0
 SEGURA_BAIXO_S = 1.0
+# O TMC2208 em StealthChop faz o ajuste automatico de corrente (AT#1)
+# parado, logo que o driver liga, e leva ate 130 ms. Pulsar antes disso
+# move o motor com a corrente ainda desajustada e da o tranco.
+ESPERA_HABILITAR_S = 0.5
 def pinos(chave):
     return [motor[chave] for motor in MOTORES]
 def configurar():
@@ -90,21 +94,19 @@ def direcao_rapida(sentido):
             direcao = -direcao
         GPIO.output(motor["dir"], GPIO.HIGH if direcao > 0 else GPIO.LOW)
     time.sleep(0.0002)
-PERIODO_DESCIDA_S = 0.002
 def descer(passos):
-    """Volta no sentido contrario, no periodo de 2 ms.
+    """Volta pelo mesmo perfil da subida: rampa de 10 ms ate 4 ms e de volta.
 
-    Um unico cambio de DIR, sem inverter a cada passo.
+    Antes a descida partia parada direto em 2 ms, sem rampa e com o dobro
+    da velocidade do cruzeiro. Com o peso da mesa o motor perdia o passo,
+    vibrava no lugar e a plataforma so caia quando o driver era desligado.
     """
-    definir_sentido(-1)
-    for _ in range(passos):
-        pulsar()
-        time.sleep(PERIODO_DESCIDA_S)
+    mover_continuo(passos, -1, PERIODO_CRUZEIRO_S, PERIODO_RAMPA_S)
 def main():
     configurar()
     try:
         habilitar(True)
-        time.sleep(0.1)
+        time.sleep(ESPERA_HABILITAR_S)
         print(f"subindo {SUBIDA} passos")
         mover_continuo(SUBIDA, 1, PERIODO_CRUZEIRO_S, PERIODO_RAMPA_S, trocar_sentido=True)
         print(f"segurando {SEGURA_ALTO_S:.0f} s")
