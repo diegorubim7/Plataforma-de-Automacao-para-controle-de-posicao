@@ -33,6 +33,16 @@ MOTORES = {
 # 200 passos inteiros × 8 micropassos.
 PULSOS_POR_VOLTA = 1600
 
+# Todo movimento parte deste período, acelera até o período pedido e
+# desacelera de volta antes de parar. Arrancar parado direto em 2 ms faz
+# o motor perder o passo com a mesa montada.
+PERIODO_RAMPA_S = 0.010
+
+# O TMC2208 em StealthChop faz o ajuste automático de corrente (AT#1)
+# parado, logo que o driver liga, e leva até 130 ms. Pulsar antes disso
+# dá tranco.
+ESPERA_HABILITAR_S = 0.5
+
 ALTO = Value.ACTIVE
 BAIXO = Value.INACTIVE
 
@@ -55,6 +65,22 @@ def pulsar(req, motores, periodo_s):
         time.sleep(restante)
 
 
+def periodo_na_rampa(i, pulsos, periodo_s):
+    """Período do pulso i: acelera no primeiro quinto, desacelera no último.
+
+    Em movimentos curtos as duas rampas se encontram no meio, sem salto.
+    Se o período pedido já for mais lento que a rampa, não há rampa.
+    """
+    inicio_s = max(PERIODO_RAMPA_S, periodo_s)
+    rampa = max(8, pulsos // 5)
+    t = min(1.0, i / rampa, (pulsos - 1 - i) / rampa)
+    return inicio_s + (periodo_s - inicio_s) * t
+
+
+def duracao_s(pulsos, periodo_s):
+    return sum(periodo_na_rampa(i, pulsos, periodo_s) for i in range(pulsos))
+
+
 def mover(req, motores, voltas, sentido_alto, periodo_s):
     pulsos = int(round(voltas * PULSOS_POR_VOLTA))
     for motor in motores:
@@ -63,7 +89,7 @@ def mover(req, motores, voltas, sentido_alto, periodo_s):
     for i in range(pulsos):
         if parar:
             return i
-        pulsar(req, motores, periodo_s)
+        pulsar(req, motores, periodo_na_rampa(i, pulsos, periodo_s))
     return pulsos
 
 
@@ -93,7 +119,10 @@ def main():
         "--periodo-ms",
         type=float,
         default=2.0,
-        help="intervalo entre micropassos, em ms (padrão: 2 → 500 passos/s)",
+        help=(
+            "intervalo entre micropassos no cruzeiro, depois da rampa "
+            "de 10 ms, em ms (padrão: 2 → 500 passos/s)"
+        ),
     )
     parser.add_argument(
         "--agora",
@@ -139,12 +168,12 @@ def main():
     if args.graus is not None:
         voltas_angulo = args.graus / 360.0
         pulsos_angulo = int(round(voltas_angulo * PULSOS_POR_VOLTA))
-        duracao = pulsos_angulo * periodo_s
+        duracao = duracao_s(pulsos_angulo, periodo_s)
         sentido_ida = not args.anti_horario
         rotulo_ida = "DIR alto" if sentido_ida else "DIR baixo (anti-horário)"
         rotulo_volta = "DIR baixo" if sentido_ida else "DIR alto"
     else:
-        duracao = args.voltas * PULSOS_POR_VOLTA * periodo_s
+        duracao = duracao_s(int(round(args.voltas * PULSOS_POR_VOLTA)), periodo_s)
 
     print(f"{nomes}  ENABLE ativo em baixo")
     for motor in motores:
@@ -198,7 +227,7 @@ def main():
         print("Habilitando o driver (EN baixo).")
         for motor in motores:
             req.set_value(motor["enable"], BAIXO)
-        time.sleep(0.05)
+        time.sleep(ESPERA_HABILITAR_S)
 
         if args.graus is not None:
             print(f"Ida: {rotulo_ida}.")

@@ -29,9 +29,18 @@ PERIODO_RAMPA_S = 0.010
 SEGURA_ALTO_S = 2.0
 SEGURA_BAIXO_S = 1.0
 # O TMC2208 em StealthChop faz o ajuste automatico de corrente (AT#1)
-# parado, logo que o driver liga, e leva ate 130 ms. Pulsar antes disso
-# move o motor com a corrente ainda desajustada e da o tranco.
-ESPERA_HABILITAR_S = 0.5
+# parado e com a corrente de trabalho, e leva ate 130 ms. Pulsar antes
+# disso move o motor com a corrente ainda desajustada e da o tranco.
+# 0,3 s cabe o ajuste e fica antes de o driver reduzir a corrente.
+ESPERA_HABILITAR_S = 0.3
+# Com PDN_UART em GND o TMC2208 reduz a corrente quando para de receber
+# pulsos (por volta de 0,1 s parado). Com o peso da mesa a corrente
+# reduzida pode nao segurar, e na volta o driver leva alguns passos para
+# subir a corrente de novo. Para nao deixar isso acontecer, enquanto
+# segura o script da um micropasso para frente e outro para tras nesse
+# intervalo: o motor fica no lugar e o driver nao entra em repouso.
+INTERVALO_SEGURA_S = 0.04
+VERSAO = "rampa na descida + corrente cheia parado"
 def pinos(chave):
     return [motor[chave] for motor in MOTORES]
 def configurar():
@@ -102,20 +111,48 @@ def descer(passos):
     vibrava no lugar e a plataforma so caia quando o driver era desligado.
     """
     mover_continuo(passos, -1, PERIODO_CRUZEIRO_S, PERIODO_RAMPA_S)
+def segurar(segundos):
+    """Fica parado com a corrente de trabalho, sem deixar o driver reduzir.
+
+    Alterna um micropasso para frente e um para tras. O saldo e zero.
+    """
+    fim = time.monotonic() + segundos
+    sentido = 1
+    while time.monotonic() < fim:
+        definir_sentido(sentido)
+        pulsar()
+        sentido = -sentido
+        time.sleep(INTERVALO_SEGURA_S)
+    if sentido == -1:
+        # Ficou um micropasso a frente: volta para o ponto de partida.
+        definir_sentido(-1)
+        pulsar()
 def main():
+    inicio = time.monotonic()
+    def etapa(texto):
+        print(f"[{time.monotonic() - inicio:5.2f} s] {texto}", flush=True)
+    print(f"motores.py, versao: {VERSAO}")
     configurar()
     try:
+        etapa("ligando o driver")
         habilitar(True)
+        # Um micropasso de ida e volta tira o driver da corrente reduzida.
+        # Depois fica parado de verdade: o ajuste automatico so roda assim.
+        time.sleep(0.05)
+        definir_sentido(1)
+        pulsar()
+        definir_sentido(-1)
+        pulsar()
         time.sleep(ESPERA_HABILITAR_S)
-        print(f"subindo {SUBIDA} passos")
+        etapa(f"subindo {SUBIDA} passos")
         mover_continuo(SUBIDA, 1, PERIODO_CRUZEIRO_S, PERIODO_RAMPA_S, trocar_sentido=True)
-        print(f"segurando {SEGURA_ALTO_S:.0f} s")
-        time.sleep(SEGURA_ALTO_S)
-        print(f"descendo {SUBIDA} passos")
+        etapa(f"segurando {SEGURA_ALTO_S:.0f} s")
+        segurar(SEGURA_ALTO_S)
+        etapa(f"descendo {SUBIDA} passos")
         descer(SUBIDA)
-        print("apoiado, ainda segurando")
-        time.sleep(SEGURA_BAIXO_S)
-        print("soltando")
+        etapa("apoiado, ainda segurando")
+        segurar(SEGURA_BAIXO_S)
+        etapa("soltando")
         habilitar(False)
     except KeyboardInterrupt:
         pass
