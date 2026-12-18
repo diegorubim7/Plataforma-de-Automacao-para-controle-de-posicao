@@ -1,3 +1,6 @@
+# camera.py
+# Pagina ao vivo. Quadro de 320 por 240.
+
 import io
 from http import server
 import socketserver
