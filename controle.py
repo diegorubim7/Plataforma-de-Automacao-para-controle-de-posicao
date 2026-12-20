@@ -1,8 +1,8 @@
 # controle.py
 # Erro e posicoes em pixels. A saida u e a inclinacao, em mm.
 
-LARGURA = 181   # pixels da mesa no eixo X
-ALTURA = 221    # pixels da mesa no eixo Y
+LARGURA = 181   # pixels da plataforma no eixo X
+ALTURA = 221    # pixels da plataforma no eixo Y
 LIMITE = 6.35   # mm. A saida nao passa deste valor
 
 KP_X = 2.25e-2  # mm por pixel. Tabela 3.4
@@ -16,10 +16,10 @@ KD_Y = 0.322    # KD_X vezes 181/221
 def saida_pid(erro, anterior, integral, kp, ki, kd):
     # erro e anterior estao em pixels. saida sai em mm.
     # Uma chamada para o eixo X e outra para o eixo Y.
-    integral += erro + anterior              # Equacao 3.2
-    derivada = erro - anterior               # Equacao 3.3
+    integral += erro + anterior              # Equacao 3.4
+    derivada = erro - anterior               # Equacao 3.5
     saida = kp * erro + ki * integral + kd * derivada
-    # Equacao 3.4. Pixel vezes mm/pixel resulta em mm.
+    # Equacao 3.6. Pixel vezes mm/pixel resulta em mm.
     if saida > LIMITE:
         saida = LIMITE                      # teto de +6,35 mm
     elif saida < -LIMITE:

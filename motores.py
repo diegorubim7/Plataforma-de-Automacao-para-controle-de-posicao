@@ -30,7 +30,7 @@ def habilitar(ligado):
 
 
 def sentido(valor):
-    # Nivel alto sobe a mesa. Nivel baixo desce.
+    # Nivel alto sobe a plataforma. Nivel baixo desce.
     nivel = GPIO.HIGH if valor > 0 else GPIO.LOW
     for motor in MOTORES:
         GPIO.output(motor["dir"], nivel)
@@ -46,7 +46,7 @@ def pulsar():
 
 
 def mover(passos, direcao):
-    # A rampa evita que a mesa perca o passo na saida e na chegada.
+    # A rampa evita que a plataforma perca o passo na saida e na chegada.
     total = abs(passos)
     rampa = max(8, total // 5)
     sentido(direcao)
@@ -59,6 +59,14 @@ def mover(passos, direcao):
             t = 1.0
         pulsar()
         time.sleep(RAMPA_S + (CRUZEIRO_S - RAMPA_S) * t)
+
+
+def mover_continuo(passos, direcao):
+    mover(passos, direcao)
+
+
+def descer(passos):
+    mover(passos, -1)
 
 
 def segurar(segundos):
